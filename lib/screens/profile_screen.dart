@@ -1,13 +1,38 @@
 import 'package:flutter/material.dart';
+import '../models/app_state.dart';
 import '../theme/app_theme.dart';
 import 'onboarding_screen.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  final AppState _appState = AppState();
+
+  @override
+  void initState() {
+    super.initState();
+    _appState.addListener(_onStateChanged);
+  }
+
+  @override
+  void dispose() {
+    _appState.removeListener(_onStateChanged);
+    super.dispose();
+  }
+
+  void _onStateChanged() {
+    if (mounted) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final user = _appState.currentUser;
     
     return Scaffold(
       appBar: AppBar(
@@ -59,7 +84,7 @@ class ProfileScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Alex Johnson',
+                          user?.name ?? 'Alex Johnson',
                           style: theme.textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.bold,
                             color: AppColors.primary,
@@ -67,10 +92,42 @@ class ProfileScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'alex.johnson@example.com',
+                          user?.email ?? 'alex.johnson@example.com',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: AppColors.onSurfaceVariant,
                           ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary.withOpacity(0.08),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                user?.role ?? 'CUSTOMER',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 10,
+                                ),
+                              ),
+                            ),
+                            if (user?.contactNumber != null && user!.contactNumber.isNotEmpty) ...[
+                              const SizedBox(width: 8),
+                              Icon(Icons.phone, size: 12, color: AppColors.onSurfaceVariant.withOpacity(0.6)),
+                              const SizedBox(width: 4),
+                              Text(
+                                user.contactNumber,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: AppColors.onSurfaceVariant.withOpacity(0.8),
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                         const SizedBox(height: 12),
                         InkWell(
@@ -162,13 +219,16 @@ class ProfileScreen extends StatelessWidget {
                         child: const Text('CANCEL'),
                       ),
                       TextButton(
-                        onPressed: () {
-                          // Clear all routes and go back to onboarding
-                          Navigator.pushAndRemoveUntil(
-                            context,
-                            MaterialPageRoute(builder: (context) => const OnboardingScreen()),
-                            (route) => false,
-                          );
+                        onPressed: () async {
+                          Navigator.pop(context); // Close dialog
+                          await _appState.logout();
+                          if (context.mounted) {
+                            Navigator.pushAndRemoveUntil(
+                              context,
+                              MaterialPageRoute(builder: (context) => const OnboardingScreen()),
+                              (route) => false,
+                            );
+                          }
                         },
                         child: const Text('LOGOUT', style: TextStyle(color: AppColors.error)),
                       ),

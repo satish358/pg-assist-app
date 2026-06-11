@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import '../models/app_state.dart';
 import '../theme/app_theme.dart';
 import 'main_navigation_screen.dart';
+import 'owner_onboarding_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   final bool startOnSignup;
@@ -17,32 +19,76 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _contactController = TextEditingController();
   
+  String _selectedRole = 'CUSTOMER'; // CUSTOMER or OWNER
   bool _rememberMe = false;
   bool _obscurePassword = true;
+
+  final AppState _appState = AppState();
 
   @override
   void initState() {
     super.initState();
     _isLogin = !widget.startOnSignup;
+    _appState.addListener(_onStateChanged);
   }
 
   @override
   void dispose() {
+    _appState.removeListener(_onStateChanged);
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _contactController.dispose();
     super.dispose();
   }
 
-  void _submit() {
+  void _onStateChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _submit() async {
     if (_formKey.currentState?.validate() ?? false) {
-      // Simulate successful auth
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (context) => const MainNavigationScreen()),
-        (route) => false,
-      );
+      FocusScope.of(context).unfocus();
+      try {
+        if (_isLogin) {
+          await _appState.login(
+            _emailController.text.trim(),
+            _passwordController.text,
+          );
+        } else {
+          await _appState.register(
+            name: _nameController.text.trim(),
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+            contactNumber: _contactController.text.trim(),
+            role: _selectedRole,
+          );
+        }
+
+        if (mounted) {
+          final targetScreen = (!_isLogin && _selectedRole == 'OWNER')
+              ? const OwnerOnboardingScreen()
+              : const MainNavigationScreen();
+
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (context) => targetScreen),
+            (route) => false,
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(e.toString().replaceAll('Exception: ', '')),
+              backgroundColor: AppColors.error,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      }
     }
   }
 
@@ -224,7 +270,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                     const SizedBox(height: 6),
                     TextFormField(
                       controller: _passwordController,
-                      textInputAction: TextInputAction.done,
+                      textInputAction: _isLogin ? TextInputAction.done : TextInputAction.next,
                       obscureText: _obscurePassword,
                       onFieldSubmitted: (_) => _submit(),
                       decoration: InputDecoration(
@@ -248,7 +294,160 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                         return null;
                       },
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
+
+                    // Contact Number Field (Only visible on Sign Up)
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeInOut,
+                      child: _isLogin
+                          ? const SizedBox.shrink()
+                          : Padding(
+                              padding: const EdgeInsets.only(bottom: 16.0),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Contact Number',
+                                    style: theme.textTheme.labelLarge?.copyWith(
+                                      color: AppColors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  TextFormField(
+                                    controller: _contactController,
+                                    textInputAction: TextInputAction.next,
+                                    keyboardType: TextInputType.phone,
+                                    decoration: const InputDecoration(
+                                      hintText: '+919876543210',
+                                      prefixIcon: Icon(Icons.phone_outlined, color: AppColors.outline),
+                                    ),
+                                    validator: (val) {
+                                      if (!_isLogin) {
+                                        if (val == null || val.isEmpty) {
+                                          return 'Please enter your contact number';
+                                        }
+                                        if (!RegExp(r'^[+]?[0-9]{10,15}$').hasMatch(val)) {
+                                          return 'Enter a valid phone number (10-15 digits)';
+                                        }
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                    ),
+
+                    // Role Selection Field (Only visible on Sign Up)
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeInOut,
+                      child: _isLogin
+                          ? const SizedBox.shrink()
+                          : Padding(
+                              padding: const EdgeInsets.only(bottom: 16.0),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'I want to register as',
+                                    style: theme.textTheme.labelLarge?.copyWith(
+                                      color: AppColors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: GestureDetector(
+                                          onTap: () => setState(() => _selectedRole = 'CUSTOMER'),
+                                          child: AnimatedContainer(
+                                            duration: const Duration(milliseconds: 200),
+                                            padding: const EdgeInsets.symmetric(vertical: 12.0),
+                                            decoration: BoxDecoration(
+                                              color: _selectedRole == 'CUSTOMER'
+                                                  ? AppColors.primary.withOpacity(0.08)
+                                                  : AppColors.surfaceLowest,
+                                              border: Border.all(
+                                                color: _selectedRole == 'CUSTOMER'
+                                                    ? AppColors.primary
+                                                    : AppColors.outlineVariant,
+                                                width: _selectedRole == 'CUSTOMER' ? 2 : 1,
+                                              ),
+                                              borderRadius: BorderRadius.circular(12.0),
+                                            ),
+                                            child: Column(
+                                              children: [
+                                                Icon(
+                                                  Icons.person_pin_outlined,
+                                                  color: _selectedRole == 'CUSTOMER'
+                                                      ? AppColors.primary
+                                                      : AppColors.outline,
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  'Tenant / Customer',
+                                                  style: theme.textTheme.bodySmall?.copyWith(
+                                                    color: _selectedRole == 'CUSTOMER'
+                                                        ? AppColors.primary
+                                                        : AppColors.onSurfaceVariant,
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 16),
+                                      Expanded(
+                                        child: GestureDetector(
+                                          onTap: () => setState(() => _selectedRole = 'OWNER'),
+                                          child: AnimatedContainer(
+                                            duration: const Duration(milliseconds: 200),
+                                            padding: const EdgeInsets.symmetric(vertical: 12.0),
+                                            decoration: BoxDecoration(
+                                              color: _selectedRole == 'OWNER'
+                                                  ? AppColors.primary.withOpacity(0.08)
+                                                  : AppColors.surfaceLowest,
+                                              border: Border.all(
+                                                color: _selectedRole == 'OWNER'
+                                                    ? AppColors.primary
+                                                    : AppColors.outlineVariant,
+                                                width: _selectedRole == 'OWNER' ? 2 : 1,
+                                              ),
+                                              borderRadius: BorderRadius.circular(12.0),
+                                            ),
+                                            child: Column(
+                                              children: [
+                                                Icon(
+                                                  Icons.home_work_outlined,
+                                                  color: _selectedRole == 'OWNER'
+                                                      ? AppColors.primary
+                                                      : AppColors.outline,
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  'PG Owner',
+                                                  style: theme.textTheme.bodySmall?.copyWith(
+                                                    color: _selectedRole == 'OWNER'
+                                                        ? AppColors.primary
+                                                        : AppColors.onSurfaceVariant,
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                    ),
 
                     // Remember Me / Forgot Password (Login Only)
                     if (_isLogin)
@@ -289,24 +488,33 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
 
                     // Submit Button
                     ElevatedButton(
-                      onPressed: _submit,
+                      onPressed: _appState.isLoading ? null : _submit,
                       style: ElevatedButton.styleFrom(
                         minimumSize: const Size.fromHeight(52),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12.0),
                         ),
                       ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(_isLogin ? 'SIGN IN' : 'CREATE ACCOUNT'),
-                          const SizedBox(width: 8),
-                          Icon(
-                            _isLogin ? Icons.arrow_forward : Icons.person_add_outlined,
-                            size: 18,
-                          ),
-                        ],
-                      ),
+                      child: _appState.isLoading
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(_isLogin ? 'SIGN IN' : 'CREATE ACCOUNT'),
+                                const SizedBox(width: 8),
+                                Icon(
+                                  _isLogin ? Icons.arrow_forward : Icons.person_add_outlined,
+                                  size: 18,
+                                ),
+                              ],
+                            ),
                     ),
                   ],
                 ),
